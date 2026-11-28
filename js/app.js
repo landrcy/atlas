@@ -8,7 +8,7 @@
   const Store = window.AtlasStorage;
 
   const INITIAL_CENTER = [-22, 22];
-  const INITIAL_ZOOM = window.innerWidth <= 820 ? 1.15 : 1.78;
+  const INITIAL_ZOOM = window.innerWidth <= 820 ? 1.32 : 2.08;
 
   const SAMPLE_ROUTE = [
     {
@@ -71,6 +71,8 @@
   let removedPhotoIds = [];
   let dropArmed = false;
   let isInteracting = false;
+  let isProgrammaticSpin = false;
+  let lastSpinUiKey = '';
   let isTracing = false;
   let traceAbort = null;
   let searchAbort = null;
@@ -81,6 +83,7 @@
   let lightboxPhotos = [];
   let lightboxIdx = 0;
   let toastTimer = null;
+  let pendingUndo = null; // { pin, photos, timer }
   let cachedMapStyleJson = null;
 
   // DOM Elements
@@ -149,6 +152,7 @@
     photoCountHint: document.getElementById('photo-count-hint'),
     photoPreviews: document.getElementById('photo-previews'),
     colorSwatches: document.getElementById('color-swatches'),
+    formDeleteBtn: document.getElementById('form-delete-btn'),
     formCancelBtn: document.getElementById('form-cancel-btn'),
     formSaveBtn: document.getElementById('form-save-btn'),
 
@@ -181,6 +185,8 @@
     lightboxPrevBtn: document.getElementById('lightbox-prev-btn'),
     lightboxNextBtn: document.getElementById('lightbox-next-btn'),
     toast: document.getElementById('toast'),
+    toastMsg: document.getElementById('toast-msg'),
+    toastUndoBtn: document.getElementById('toast-undo-btn'),
   };
 
   /* ========================================================================
@@ -209,6 +215,7 @@
           type: 'raster',
           tiles: [
             'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
           ],
           tileSize: 256,
           maxzoom: 18,
@@ -217,15 +224,72 @@
         openmaptiles: {
           type: 'vector',
           url: 'https://tiles.openfreemap.org/planet',
+          minzoom: 3,
         },
       },
       layers: [
+        {
+          id: 'globe-ocean-base',
+          type: 'background',
+          paint: {
+            'background-color': '#0e3354',
+          },
+        },
         {
           id: 'esri-imagery-layer',
           type: 'raster',
           source: 'esri-imagery',
           paint: {
-            'raster-fade-duration': 180,
+            'raster-fade-duration': 80,
+          },
+        },
+        {
+          id: 'earth-waterway-lines',
+          type: 'line',
+          source: 'openmaptiles',
+          'source-layer': 'waterway',
+          minzoom: 9,
+          paint: {
+            'line-color': 'rgba(142, 206, 255, 0.36)',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.7, 14, 1.8],
+          },
+        },
+        {
+          id: 'earth-roads-minor',
+          type: 'line',
+          source: 'openmaptiles',
+          'source-layer': 'transportation',
+          minzoom: 12.2,
+          filter: ['in', ['get', 'class'], ['literal', ['minor', 'service', 'tertiary', 'street']]],
+          layout: {
+            'line-cap': 'round',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-color': 'rgba(255, 255, 255, 0.24)',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 12.2, 0.5, 16, 2.2],
+          },
+        },
+        {
+          id: 'earth-roads-major',
+          type: 'line',
+          source: 'openmaptiles',
+          'source-layer': 'transportation',
+          minzoom: 8.5,
+          filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary']]],
+          layout: {
+            'line-cap': 'round',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-color': [
+              'match',
+              ['get', 'class'],
+              'motorway', 'rgba(255, 232, 178, 0.52)',
+              'trunk', 'rgba(255, 240, 202, 0.44)',
+              'rgba(255, 255, 255, 0.34)',
+            ],
+            'line-width': ['interpolate', ['linear'], ['zoom'], 8.5, 0.7, 13, 1.9, 16, 3.6],
           },
         },
         {
@@ -233,12 +297,12 @@
           type: 'line',
           source: 'openmaptiles',
           'source-layer': 'boundary',
-          minzoom: 2.5,
+          minzoom: 3,
           filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]],
           paint: {
-            'line-color': 'rgba(255, 255, 255, 0.42)',
-            'line-width': ['interpolate', ['linear'], ['zoom'], 2.5, 0.5, 8, 1.25],
-            'line-opacity': ['interpolate', ['linear'], ['zoom'], 2.5, 0, 3.6, 0.85],
+            'line-color': 'rgba(255, 255, 255, 0.45)',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 3, 0.6, 8, 1.3],
+            'line-opacity': ['interpolate', ['linear'], ['zoom'], 3, 0.15, 4, 0.88],
           },
         },
         {
@@ -249,10 +313,10 @@
           minzoom: 4.5,
           filter: ['all', ['==', ['get', 'admin_level'], 4], ['!=', ['get', 'maritime'], 1]],
           paint: {
-            'line-color': 'rgba(255, 255, 255, 0.28)',
+            'line-color': 'rgba(255, 255, 255, 0.3)',
             'line-width': 0.8,
             'line-dasharray': [3, 2],
-            'line-opacity': ['interpolate', ['linear'], ['zoom'], 4.5, 0, 6, 0.75],
+            'line-opacity': ['interpolate', ['linear'], ['zoom'], 4.5, 0, 6, 0.78],
           },
         },
         {
@@ -260,18 +324,19 @@
           type: 'symbol',
           source: 'openmaptiles',
           'source-layer': 'transportation_name',
-          minzoom: 12.2,
+          minzoom: 13,
           layout: {
             'symbol-placement': 'line',
+            'symbol-spacing': 380,
             'text-field': NAME_EXPR,
             'text-font': ['Noto Sans Regular'],
-            'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10, 16, 12.5],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10, 16, 12.5],
             'text-max-angle': 30,
           },
           paint: {
-            'text-color': 'rgba(255, 255, 255, 0.92)',
-            'text-halo-color': 'rgba(10, 16, 24, 0.78)',
-            'text-halo-width': 1.3,
+            'text-color': 'rgba(255, 255, 255, 0.94)',
+            'text-halo-color': 'rgba(10, 16, 24, 0.84)',
+            'text-halo-width': 1.4,
           },
         },
         {
@@ -287,9 +352,46 @@
             'text-letter-spacing': 0.08,
           },
           paint: {
-            'text-color': 'rgba(222, 238, 255, 0.82)',
-            'text-halo-color': 'rgba(8, 20, 38, 0.65)',
+            'text-color': 'rgba(222, 238, 255, 0.85)',
+            'text-halo-color': 'rgba(8, 20, 38, 0.68)',
             'text-halo-width': 1.2,
+          },
+        },
+        {
+          id: 'earth-label-poi',
+          type: 'symbol',
+          source: 'openmaptiles',
+          'source-layer': 'poi',
+          minzoom: 13.5,
+          filter: ['<=', ['coalesce', ['get', 'rank'], 99], 10],
+          layout: {
+            'text-field': NAME_EXPR,
+            'text-font': ['Noto Sans Italic'],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 13.5, 10, 16, 12],
+            'text-max-width': 9,
+          },
+          paint: {
+            'text-color': 'rgba(244, 248, 255, 0.9)',
+            'text-halo-color': 'rgba(10, 16, 24, 0.82)',
+            'text-halo-width': 1.3,
+          },
+        },
+        {
+          id: 'earth-label-airport',
+          type: 'symbol',
+          source: 'openmaptiles',
+          'source-layer': 'aerodrome_label',
+          minzoom: 9.5,
+          layout: {
+            'text-field': NAME_EXPR,
+            'text-font': ['Noto Sans Regular'],
+            'text-size': 10.5,
+            'text-max-width': 9,
+          },
+          paint: {
+            'text-color': 'rgba(232, 242, 255, 0.92)',
+            'text-halo-color': 'rgba(10, 16, 24, 0.82)',
+            'text-halo-width': 1.4,
           },
         },
         {
@@ -297,17 +399,17 @@
           type: 'symbol',
           source: 'openmaptiles',
           'source-layer': 'place',
-          minzoom: 10.5,
+          minzoom: 10,
           filter: ['in', ['get', 'class'], ['literal', ['suburb', 'quarter', 'neighbourhood', 'hamlet']]],
           layout: {
             'text-field': NAME_EXPR,
             'text-font': ['Noto Sans Regular'],
-            'text-size': ['interpolate', ['linear'], ['zoom'], 10.5, 10.5, 15, 13],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 10, 10.5, 15, 13],
             'text-max-width': 8,
           },
           paint: {
-            'text-color': 'rgba(255, 255, 255, 0.9)',
-            'text-halo-color': 'rgba(10, 16, 24, 0.82)',
+            'text-color': 'rgba(255, 255, 255, 0.92)',
+            'text-halo-color': 'rgba(10, 16, 24, 0.84)',
             'text-halo-width': 1.5,
           },
         },
@@ -316,17 +418,17 @@
           type: 'symbol',
           source: 'openmaptiles',
           'source-layer': 'place',
-          minzoom: 8.5,
+          minzoom: 7.8,
           filter: ['==', ['get', 'class'], 'village'],
           layout: {
             'text-field': NAME_EXPR,
             'text-font': ['Noto Sans Regular'],
-            'text-size': ['interpolate', ['linear'], ['zoom'], 8.5, 10.5, 13, 13],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 7.8, 10.5, 13, 13],
             'text-max-width': 8,
           },
           paint: {
             'text-color': '#ffffff',
-            'text-halo-color': 'rgba(10, 16, 24, 0.85)',
+            'text-halo-color': 'rgba(10, 16, 24, 0.86)',
             'text-halo-width': 1.6,
           },
         },
@@ -335,12 +437,12 @@
           type: 'symbol',
           source: 'openmaptiles',
           'source-layer': 'place',
-          minzoom: 6,
+          minzoom: 5.2,
           filter: ['==', ['get', 'class'], 'town'],
           layout: {
             'text-field': NAME_EXPR,
             'text-font': ['Noto Sans Regular'],
-            'text-size': ['interpolate', ['linear'], ['zoom'], 6, 11, 12, 14.5],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 5.2, 11, 12, 14.5],
             'text-max-width': 9,
           },
           paint: {
@@ -354,19 +456,19 @@
           type: 'symbol',
           source: 'openmaptiles',
           'source-layer': 'place',
-          minzoom: 3.4,
+          minzoom: 3,
           filter: ['==', ['get', 'class'], 'city'],
           layout: {
             'text-field': NAME_EXPR,
             'text-font': ['Noto Sans Bold'],
-            'text-size': ['interpolate', ['linear'], ['zoom'], 3.5, 10.5, 8, 14, 13, 17],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 3, 10.5, 8, 14, 13, 17],
             'text-max-width': 9,
           },
           paint: {
             'text-color': '#ffffff',
             'text-halo-color': 'rgba(10, 16, 24, 0.9)',
             'text-halo-width': 1.8,
-            'text-opacity': ['interpolate', ['linear'], ['zoom'], 3.4, 0, 4.4, 1],
+            'text-opacity': ['interpolate', ['linear'], ['zoom'], 3, 0, 3.8, 1],
           },
         },
         {
@@ -374,17 +476,17 @@
           type: 'symbol',
           source: 'openmaptiles',
           'source-layer': 'place',
-          minzoom: 4.4,
+          minzoom: 4.2,
           maxzoom: 9.5,
           filter: ['==', ['get', 'class'], 'state'],
           layout: {
             'text-field': ['upcase', NAME_EXPR],
             'text-font': ['Noto Sans Regular'],
-            'text-size': ['interpolate', ['linear'], ['zoom'], 4.5, 9.5, 8, 12],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 4.2, 9.5, 8, 12],
             'text-letter-spacing': 0.12,
           },
           paint: {
-            'text-color': 'rgba(255, 255, 255, 0.78)',
+            'text-color': 'rgba(255, 255, 255, 0.8)',
             'text-halo-color': 'rgba(10, 16, 24, 0.78)',
             'text-halo-width': 1.5,
           },
@@ -394,21 +496,21 @@
           type: 'symbol',
           source: 'openmaptiles',
           'source-layer': 'place',
-          minzoom: 2.6,
+          minzoom: 3,
           maxzoom: 8,
           filter: ['==', ['get', 'class'], 'country'],
           layout: {
             'text-field': ['upcase', NAME_EXPR],
             'text-font': ['Noto Sans Bold'],
-            'text-size': ['interpolate', ['linear'], ['zoom'], 2.6, 10, 6, 13.5],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 3, 10.5, 6, 13.5],
             'text-letter-spacing': 0.14,
             'text-max-width': 8,
           },
           paint: {
-            'text-color': 'rgba(255, 255, 255, 0.92)',
-            'text-halo-color': 'rgba(10, 16, 24, 0.85)',
+            'text-color': 'rgba(255, 255, 255, 0.94)',
+            'text-halo-color': 'rgba(10, 16, 24, 0.86)',
             'text-halo-width': 1.8,
-            'text-opacity': ['interpolate', ['linear'], ['zoom'], 2.6, 0, 3.4, 0.95],
+            'text-opacity': ['interpolate', ['linear'], ['zoom'], 3, 0.15, 3.6, 0.96],
           },
         },
       ],
@@ -425,6 +527,24 @@
     clone.projection = { type: 'globe' };
     clone.sky = PURE_WHITE_SKY;
     return clone;
+  }
+
+  function prefetchGlobeTiles() {
+    // Warm z=2 (16 tiles) in browser HTTP cache so 360° globe rotation never pops in
+    const hosts = [
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile',
+      'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile',
+    ];
+    let idx = 0;
+    for (let y = 0; y < 4; y++) {
+      for (let x = 0; x < 4; x++) {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = `${hosts[idx++ & 1]}/2/${y}/${x}`;
+      }
+    }
+    // Also prefetch vector Map style JSON quietly so Earth <-> Map switches instantly
+    buildVectorMapStyle().catch(() => {});
   }
 
   function ensureRouteLayers() {
@@ -514,6 +634,10 @@
      ======================================================================== */
 
   async function initMap() {
+    if (typeof maplibregl.setMaxParallelImageRequests === 'function') {
+      maplibregl.setMaxParallelImageRequests(32);
+    }
+
     let initialStyle = buildEarthStyle();
     if (prefs.style === 'map') {
       try {
@@ -533,7 +657,11 @@
       pitch: 0,
       bearing: 0,
       attributionControl: false,
-      antialias: true,
+      antialias: false,
+      fadeDuration: 80,
+      maxTileCacheSize: 500,
+      refreshExpiredTiles: false,
+      collectResourceTiming: false,
     });
 
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
@@ -549,17 +677,20 @@
       ensureRouteLayers();
       syncAllUI();
       startSpinLoop();
+      setTimeout(prefetchGlobeTiles, 900);
     });
 
     // Pause spinning smoothly whenever user touches/zooms the globe
     const pauseEvents = ['mousedown', 'touchstart', 'wheel', 'dragstart', 'zoomstart', 'rotatestart', 'pitchstart'];
     for (const ev of pauseEvents) {
       map.on(ev, () => {
+        if (isProgrammaticSpin) return;
         isInteracting = true;
         if (isTracing) stopRouteTrace();
       });
     }
     map.on('moveend', () => {
+      if (isProgrammaticSpin) return;
       isInteracting = false;
       updateSpinButtonUI();
     });
@@ -602,7 +733,9 @@
         const c = map.getCenter();
         let nextLng = c.lng + DEG_PER_SEC * dt;
         if (nextLng > 180) nextLng -= 360;
+        isProgrammaticSpin = true;
         map.jumpTo({ center: [nextLng, c.lat] });
+        isProgrammaticSpin = false;
       }
       requestAnimationFrame(frame);
     }
@@ -629,24 +762,27 @@
     return [0, 0];
   }
 
-  function flyToCoords(lng, lat, zoom = 11.5, duration = 1400) {
+  function flyToCoords(lng, lat, zoom = 11.5, duration = 950) {
     if (!map) return;
     map.flyTo({
       center: [lng, lat],
       zoom,
       offset: desktopCameraOffset(),
       duration,
+      curve: 1.32,
       essential: true,
     });
   }
 
-  function showToast(message) {
-    el.toast.textContent = message;
+  function showToast(message, { undoable = false, duration = 2600 } = {}) {
+    el.toastMsg.textContent = message;
+    el.toastUndoBtn.hidden = !undoable;
     el.toast.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       el.toast.hidden = true;
-    }, 2600);
+      el.toastUndoBtn.hidden = true;
+    }, duration);
   }
 
   function closeMenus() {
@@ -764,8 +900,12 @@
 
   function updateSpinButtonUI() {
     const active = prefs.autoSpin;
+    const spinning = isSpinningNow();
+    const key = `${active ? 1 : 0}:${spinning ? 1 : 0}`;
+    if (key === lastSpinUiKey) return;
+    lastSpinUiKey = key;
     el.spinToggleBtn.classList.toggle('active', active);
-    el.spinToggleBtn.classList.toggle('spinning', isSpinningNow());
+    el.spinToggleBtn.classList.toggle('spinning', spinning);
     el.spinToggleBtn.setAttribute('aria-pressed', String(active));
     el.spinToggleBtn.title = active ? 'Pause globe rotation' : 'Resume globe rotation';
   }
@@ -845,9 +985,13 @@
         el.journeyList.appendChild(legRow);
       }
 
+      const rowWrap = document.createElement('div');
+      rowWrap.className = 'journey-row-wrap' + (pin.id === activePinId ? ' active' : '');
+      rowWrap.dataset.pinId = pin.id;
+
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'journey-item' + (pin.id === activePinId ? ' active' : '');
+      btn.className = 'journey-item';
       btn.style.setProperty('--item-color', pin.color || '#d94f30');
 
       const rail = document.createElement('div');
@@ -889,7 +1033,20 @@
         openPinView(pin.id, { fly: true });
       });
 
-      el.journeyList.appendChild(btn);
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'journey-del-btn';
+      delBtn.title = `Delete ${pin.title}`;
+      delBtn.setAttribute('aria-label', `Delete ${pin.title}`);
+      delBtn.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" width="13" height="13" aria-hidden="true"><path d="M2.5 4.2h11M6 4.2V2.8a.8.8 0 0 1 .8-.8h2.4a.8.8 0 0 1 .8.8v1.4M4.2 4.2l.6 8.8a1 1 0 0 0 1 .9h4.4a1 1 0 0 0 1-.9l.6-8.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        deletePinById(pin.id);
+      });
+
+      rowWrap.appendChild(btn);
+      rowWrap.appendChild(delBtn);
+      el.journeyList.appendChild(rowWrap);
     });
   }
 
@@ -1014,6 +1171,7 @@
 
     el.formHeading.textContent = 'New Pin';
     el.formSaveBtn.textContent = 'Save Pin';
+    el.formDeleteBtn.hidden = true;
     el.formCoords.textContent = Geo.formatCoords(lng, lat);
     el.formGeoStatus.textContent = prefill.title ? 'Located' : 'Looking up town…';
 
@@ -1032,7 +1190,7 @@
     setDraftMarkerAt(lng, lat, draftColor);
 
     const targetZoom = Math.max(map ? map.getZoom() : 4, prefill.zoom || 6.5);
-    flyToCoords(lng, lat, Math.min(13.5, targetZoom), 950);
+    flyToCoords(lng, lat, Math.min(13.5, targetZoom), 850);
 
     updateBottomControls();
     updateSpinButtonUI();
@@ -1071,6 +1229,7 @@
 
     el.formHeading.textContent = 'Edit Pin';
     el.formSaveBtn.textContent = 'Update Pin';
+    el.formDeleteBtn.hidden = false;
     el.formCoords.textContent = Geo.formatCoords(pin.lng, pin.lat);
     el.formGeoStatus.textContent = pin.country || 'Saved spot';
 
@@ -1259,9 +1418,8 @@
       const btn = wrap.querySelector('.atlas-pin');
       if (btn) btn.classList.toggle('active', isAct);
     }
-    el.journeyList.querySelectorAll('.journey-item').forEach((item, idx) => {
-      const p = sorted[idx];
-      item.classList.toggle('active', Boolean(p && p.id === activePinId));
+    el.journeyList.querySelectorAll('.journey-row-wrap').forEach((row) => {
+      row.classList.toggle('active', row.dataset.pinId === activePinId);
     });
   }
 
@@ -1277,19 +1435,61 @@
     updateSpinButtonUI();
   }
 
-  async function deleteActivePin() {
-    const pin = getPinById(activePinId);
-    if (!pin) return;
-    const label = pin.title;
-    if (pin.photoIds && pin.photoIds.length) {
-      await Store.deletePhotosByIds(pin.photoIds);
+  async function commitPendingUndo() {
+    if (!pendingUndo) return;
+    const old = pendingUndo;
+    pendingUndo = null;
+    clearTimeout(old.timer);
+    if (old.pin.photoIds && old.pin.photoIds.length) {
+      await Store.deletePhotosByIds(old.pin.photoIds);
     }
+  }
+
+  async function deletePinById(pinId) {
+    const pin = getPinById(pinId);
+    if (!pin) return;
+    await commitPendingUndo();
+
+    const photos = await Store.getPhotosByIds(pin.photoIds || []);
+    const label = pin.title;
+
     pins = pins.filter((p) => p.id !== pin.id);
     Store.savePins(pins);
-    activePinId = null;
-    closePinSheet();
+
+    if (activePinId === pin.id || editingPinId === pin.id) {
+      activePinId = null;
+      closePinSheet();
+    }
     syncAllUI();
-    showToast(`Removed ${label}`);
+
+    const timer = setTimeout(() => {
+      commitPendingUndo();
+    }, 6200);
+    pendingUndo = { pin, photos, timer };
+    showToast(`Removed ${label}`, { undoable: true, duration: 6000 });
+  }
+
+  async function undoLastDelete() {
+    if (!pendingUndo) return;
+    const { pin, photos, timer } = pendingUndo;
+    pendingUndo = null;
+    clearTimeout(timer);
+
+    for (const ph of photos || []) {
+      await Store.putPhoto(ph);
+    }
+    if (!getPinById(pin.id)) {
+      pins.push(pin);
+      Store.savePins(pins);
+    }
+    activePinId = pin.id;
+    syncAllUI();
+    await openPinView(pin.id, { fly: false });
+    showToast(`Restored ${pin.title}`);
+  }
+
+  function deleteActivePin() {
+    if (activePinId) return deletePinById(activePinId);
   }
 
   function openLightbox(photos, index, title) {
@@ -1718,6 +1918,9 @@
     // Composer Form
     el.pinForm.addEventListener('submit', saveComposerForm);
     el.formCloseBtn.addEventListener('click', closePinSheet);
+    el.formDeleteBtn.addEventListener('click', () => {
+      if (editingPinId) deletePinById(editingPinId);
+    });
     el.formCancelBtn.addEventListener('click', () => {
       if (editingPinId) {
         openPinView(editingPinId, { fly: false });
@@ -1725,6 +1928,8 @@
         closePinSheet();
       }
     });
+
+    el.toastUndoBtn.addEventListener('click', undoLastDelete);
 
     el.colorSwatches.addEventListener('click', (e) => {
       const sw = e.target.closest('.swatch');
@@ -1759,12 +1964,12 @@
     });
 
     // Zoom controls bottom-right
-    el.zoomInBtn.addEventListener('click', () => map && map.zoomIn({ duration: 350 }));
-    el.zoomOutBtn.addEventListener('click', () => map && map.zoomOut({ duration: 350 }));
+    el.zoomInBtn.addEventListener('click', () => map && map.zoomIn({ duration: 300 }));
+    el.zoomOutBtn.addEventListener('click', () => map && map.zoomOut({ duration: 300 }));
     el.zoomResetBtn.addEventListener('click', () => {
       if (isTracing) stopRouteTrace();
       if (map) {
-        map.flyTo({ center: [map.getCenter().lng, 20], zoom: INITIAL_ZOOM, pitch: 0, bearing: 0, duration: 1100 });
+        map.flyTo({ center: [map.getCenter().lng, 20], zoom: INITIAL_ZOOM, pitch: 0, bearing: 0, duration: 900 });
       }
     });
 
@@ -1817,6 +2022,9 @@
       if (e.key === '/' && !inField) {
         e.preventDefault();
         el.searchInput.focus();
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && !inField && activePinId && !el.pinViewPanel.hidden) {
+        e.preventDefault();
+        deletePinById(activePinId);
       }
     });
   }

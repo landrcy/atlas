@@ -12,14 +12,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="css/style.css?v=1" />
+  <link rel="stylesheet" href="css/style.css?v=2" />
 </head>
 <body>
   <!-- Full-bleed pure white studio canvas with 3D spinning Earth -->
   <main class="globe-stage" id="globe-stage">
     <div id="map" class="globe-canvas" role="application" aria-label="Interactive spinning 3D Earth globe"></div>
-    <!-- Subtle studio ambient halo when zoomed out (pure white studio finish) -->
-    <div class="globe-vignette" aria-hidden="true"></div>
   </main>
 
   <!-- Minimal floating header HUD -->
@@ -174,7 +172,12 @@
           <button type="button" class="ghost-sm" id="view-prev-btn" aria-label="Previous stop">&larr; Prev</button>
           <button type="button" class="ghost-sm" id="view-next-btn" aria-label="Next stop">Next &rarr;</button>
         </div>
-        <button type="button" class="ghost-danger" id="view-delete-btn">Delete</button>
+        <button type="button" class="btn-delete-pin" id="view-delete-btn" aria-label="Delete this pin">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" width="13" height="13" aria-hidden="true">
+            <path d="M2.5 4.2h11M6 4.2V2.8a.8.8 0 0 1 .8-.8h2.4a.8.8 0 0 1 .8.8v1.4M4.2 4.2l.6 8.8a1 1 0 0 0 1 .9h4.4a1 1 0 0 0 1-.9l.6-8.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>Delete</span>
+        </button>
       </div>
     </div>
 
@@ -245,8 +248,16 @@
       </div>
 
       <div class="sheet-foot form-foot">
-        <button type="button" class="ghost-sm" id="form-cancel-btn">Cancel</button>
-        <button type="submit" class="btn-primary-save" id="form-save-btn">Save Pin</button>
+        <button type="button" class="btn-delete-pin" id="form-delete-btn" hidden>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" width="13" height="13" aria-hidden="true">
+            <path d="M2.5 4.2h11M6 4.2V2.8a.8.8 0 0 1 .8-.8h2.4a.8.8 0 0 1 .8.8v1.4M4.2 4.2l.6 8.8a1 1 0 0 0 1 .9h4.4a1 1 0 0 0 1-.9l.6-8.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>Delete</span>
+        </button>
+        <div class="form-foot-right">
+          <button type="button" class="ghost-sm" id="form-cancel-btn">Cancel</button>
+          <button type="submit" class="btn-primary-save" id="form-save-btn">Save Pin</button>
+        </div>
       </div>
     </form>
   </aside>
@@ -312,12 +323,15 @@
     <button type="button" class="lightbox-nav next" id="lightbox-next-btn" aria-label="Next photo">&rarr;</button>
   </div>
 
-  <!-- Subtle toast feedback -->
-  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <!-- Subtle toast feedback with optional Undo -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <span id="toast-msg"></span>
+    <button type="button" class="toast-undo" id="toast-undo-btn" hidden>Undo</button>
+  </div>
 
   <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
-  <script src="js/geo.js?v=1"></script>
-  <script src="js/storage.js?v=1"></script>
-  <script src="js/app.js?v=1"></script>
+  <script src="js/geo.js?v=2"></script>
+  <script src="js/storage.js?v=2"></script>
+  <script src="js/app.js?v=2"></script>
 </body>
 </html>

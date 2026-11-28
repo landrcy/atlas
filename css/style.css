@@ -5,7 +5,7 @@
 
 :root {
   --bg: #ffffff;
-  --surface: rgba(255, 255, 255, 0.92);
+  --surface: rgba(255, 255, 255, 0.97);
   --surface-solid: #ffffff;
   --surface-soft: #f7f7f5;
   --ink: #111111;
@@ -83,14 +83,6 @@ button {
   cursor: crosshair !important;
 }
 
-.globe-vignette {
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  /* Pure studio white margin subtle depth without any gray box */
-  background: radial-gradient(circle at 50% 50%, transparent 56%, rgba(255, 255, 255, 0.32) 100%);
-  z-index: 1;
-}
 
 /* Keep MapLibre attribution whisper-quiet at bottom-left */
 .maplibregl-ctrl-bottom-left {
@@ -100,7 +92,6 @@ button {
 
 .maplibregl-ctrl-attrib {
   background: rgba(255, 255, 255, 0.78) !important;
-  backdrop-filter: blur(8px);
   border-radius: 999px !important;
   font-size: 10px !important;
   color: var(--ink-3) !important;
@@ -154,8 +145,6 @@ button {
   display: inline-flex;
   align-items: center;
   background: var(--surface);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   padding: 6px 16px 7px;
@@ -185,8 +174,6 @@ button {
   height: 37px;
   padding: 0 14px;
   background: var(--surface);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   font-size: 13px;
@@ -225,8 +212,6 @@ button {
   align-items: center;
   height: 38px;
   background: var(--surface);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   padding: 0 12px 0 13px;
@@ -398,8 +383,6 @@ button {
   padding: 3px;
   height: 37px;
   background: var(--surface);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   box-shadow: var(--shadow-sm);
@@ -435,8 +418,6 @@ button {
   border-radius: 50%;
   border: 1px solid var(--border);
   background: var(--surface);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   color: var(--ink-2);
   box-shadow: var(--shadow-sm);
   transition: all 0.2s var(--ease);
@@ -761,27 +742,64 @@ button {
   color: var(--accent-hover);
 }
 
+.journey-row-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.journey-row-wrap:hover {
+  background: var(--surface-soft);
+}
+
+.journey-row-wrap.active {
+  background: var(--surface-soft);
+  border-color: var(--border);
+}
+
 .journey-item {
   position: relative;
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  width: 100%;
-  padding: 10px 10px 10px 8px;
-  border: 1px solid transparent;
+  flex: 1;
+  min-width: 0;
+  padding: 10px 6px 10px 8px;
+  border: none;
   background: transparent;
   border-radius: 13px;
   text-align: left;
-  transition: background 0.16s ease, border-color 0.16s ease;
 }
 
-.journey-item:hover {
-  background: var(--surface-soft);
+.journey-del-btn {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  margin-right: 6px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.55;
+  transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 
-.journey-item.active {
-  background: var(--surface-soft);
-  border-color: var(--border);
+.journey-row-wrap:hover .journey-del-btn,
+.journey-row-wrap.active .journey-del-btn,
+.journey-del-btn:focus-visible {
+  opacity: 1;
+}
+
+.journey-del-btn:hover {
+  color: var(--danger);
+  background: rgba(198, 54, 44, 0.10);
 }
 
 .journey-rail {
@@ -1279,20 +1297,32 @@ button {
   cursor: default;
 }
 
-.ghost-danger {
-  border: none;
-  background: transparent;
-  padding: 6px 10px;
+.btn-delete-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(198, 54, 44, 0.28);
   border-radius: var(--radius-pill);
+  background: rgba(198, 54, 44, 0.05);
   font-size: 12px;
   font-weight: 500;
-  color: var(--ink-3);
+  color: var(--danger);
   transition: all 0.16s ease;
 }
 
-.ghost-danger:hover {
-  color: var(--danger);
-  background: rgba(198, 54, 44, 0.08);
+.btn-delete-pin:hover {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
+}
+
+.form-foot-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .icon-close {
@@ -1379,8 +1409,6 @@ button {
 .quiet-hint {
   padding: 7px 15px;
   background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   font-size: 12px;
@@ -1470,8 +1498,6 @@ button {
   gap: 4px;
   padding: 4px 6px;
   background: var(--surface);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   box-shadow: var(--shadow-md);
@@ -1573,8 +1599,6 @@ button {
   border-radius: 50%;
   border: 1px solid var(--border);
   background: var(--surface);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   color: var(--ink-2);
   font-size: 17px;
   line-height: 1;
@@ -1677,7 +1701,10 @@ button {
   left: 50%;
   transform: translateX(-50%);
   z-index: 70;
-  padding: 8px 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
   border-radius: var(--radius-pill);
   background: var(--ink);
   color: #ffffff;
@@ -1685,6 +1712,21 @@ button {
   font-weight: 500;
   box-shadow: var(--shadow-md);
   white-space: nowrap;
+}
+
+.toast-undo {
+  border: none;
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  transition: background 0.15s ease;
+}
+
+.toast-undo:hover {
+  background: var(--accent);
 }
 
 /* ==========================================================================

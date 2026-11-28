@@ -238,6 +238,46 @@ def main():
             photo_survived = page.evaluate("() => { const i = document.querySelector('#view-gallery img'); return i && i.complete && i.naturalWidth > 100; }")
             check(reloaded_count == 4 and photo_survived, "Pins & IndexedDB photos persist cleanly across reload", f"pins={reloaded_count}")
 
+            # 6b. Verify hybrid Earth mode has rendered roads, waterways, landmarks & ocean base
+            has_hybrid_roads = page.evaluate("""() => {
+              const m = window.__atlas.getMap();
+              return Boolean(m.getLayer('globe-ocean-base') && m.getLayer('earth-roads-major') && m.getLayer('earth-roads-minor') && m.getLayer('earth-waterway-lines'));
+            }""")
+            check(has_hybrid_roads, "Earth mode renders hybrid roads, waterways, towns & ocean base")
+
+            # 6c. Test Delete from Journey Log + 1-click Undo restores pin & photo!
+            page.click("#journey-toggle-btn")
+            page.wait_for_selector(".journey-del-btn", timeout=4000)
+            page.locator(".journey-del-btn").nth(1).click()  # Delete Kyoto from Journey list
+            time.sleep(0.35)
+            after_del_count = page.evaluate("() => window.__atlas.getPins().length")
+            undo_vis = page.locator("#toast-undo-btn").is_visible()
+            check(after_del_count == 3 and undo_vis, "Deleting a pin from Journey Log removes it & shows Undo toast", f"pins={after_del_count}")
+
+            page.click("#toast-undo-btn")
+            time.sleep(0.5)
+            after_undo_count = page.evaluate("() => window.__atlas.getPins().length")
+            photo_restored = page.evaluate("() => { const i = document.querySelector('#view-gallery img'); return i && i.complete && i.naturalWidth > 100; }")
+            check(after_undo_count == 4 and photo_restored, "Clicking Undo restores deleted pin AND its IndexedDB photo", f"pins={after_undo_count}")
+
+            # 6d. Test Edit Sheet Delete button & View Sheet Delete button
+            page.click("#view-edit-btn")
+            page.wait_for_selector("#form-delete-btn:not([hidden])", timeout=4000)
+            page.click("#form-delete-btn")
+            time.sleep(0.35)
+            after_edit_del = page.evaluate("() => window.__atlas.getPins().length")
+            check(after_edit_del == 3, "Edit Sheet Delete button removes the pin cleanly", f"pins={after_edit_del}")
+            page.click("#toast-undo-btn")
+            time.sleep(0.4)
+
+            page.click("#view-delete-btn")
+            time.sleep(0.35)
+            after_view_del = page.evaluate("() => window.__atlas.getPins().length")
+            check(after_view_del == 3, "View Sheet Delete button removes the pin cleanly", f"pins={after_view_del}")
+            page.click("#toast-undo-btn")
+            time.sleep(0.4)
+            page.click("#drawer-close-btn")
+
             # 7. Switch to minimalist vector Map mode on 3D globe
             page.click("#view-close-btn")
             page.click('.seg-btn[data-style="map"]')
