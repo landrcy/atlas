@@ -213,11 +213,39 @@ def main():
                 f"segments={route_feats}, summary='{summary_txt}'",
             )
 
-            # Frame globe view with Journey Log open + connected line visible
+            # Frame globe view facing Europe/Africa/Atlantic -> San Francisco & Kyoto on far side MUST be 100% hidden!
             page.click("#view-close-btn")
             page.click("#journey-toggle-btn")
             page.evaluate("() => window.__atlas.getMap().jumpTo({ center: [-10, 38], zoom: 1.85, pitch: 0, bearing: 0 })")
             time.sleep(2.2)
+
+            occ = page.evaluate("""() => {
+              const pins = window.__atlas.getPins();
+              const byTitle = (t) => {
+                const p = pins.find(x => x.title.startsWith(t));
+                const btn = document.querySelector(`.atlas-pin[data-pin-id="${p.id}"]`);
+                const wrap = btn ? btn.parentElement : null;
+                const cs = wrap ? getComputedStyle(wrap) : null;
+                return {
+                  covered: wrap ? wrap.classList.contains('maplibregl-marker-covered') : null,
+                  opacity: cs ? cs.opacity : null,
+                  visibility: cs ? cs.visibility : null,
+                  pe: cs ? cs.pointerEvents : null,
+                };
+              };
+              return { kyoto: byTitle('Kyoto'), amalfi: byTitle('Amalfi'), reykjavik: byTitle('Reykjavik') };
+            }""")
+            check(
+                occ["kyoto"]["covered"] is True
+                and occ["kyoto"]["opacity"] == "0"
+                and occ["kyoto"]["visibility"] == "hidden"
+                and occ["kyoto"]["pe"] == "none"
+                and occ["amalfi"]["covered"] is False
+                and occ["amalfi"]["visibility"] == "visible",
+                "Pins on the back side of the Earth are 100% invisible & non-interactive until rotated into view",
+                f"kyoto={occ['kyoto']}, amalfi={occ['amalfi']}",
+            )
+
             page.screenshot(path=os.path.join(SHOTS_DIR, "04_connected_globe_route.png"))
 
             # Open Kyoto pin with photo + connecting leg visible

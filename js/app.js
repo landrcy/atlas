@@ -862,7 +862,7 @@
         });
 
         wrap.appendChild(node);
-        const marker = new maplibregl.Marker({ element: wrap, anchor: 'center' })
+        const marker = new maplibregl.Marker({ element: wrap, anchor: 'center', opacityWhenCovered: '0' })
           .setLngLat([pin.lng, pin.lat])
           .addTo(map);
         markers.set(pin.id, marker);
@@ -1092,7 +1092,7 @@
     const node = document.createElement('div');
     node.className = 'atlas-draft-pin';
     node.style.setProperty('--pin-color', color || '#d94f30');
-    draftMarker = new maplibregl.Marker({ element: node, anchor: 'center' })
+    draftMarker = new maplibregl.Marker({ element: node, anchor: 'center', opacityWhenCovered: '0' })
       .setLngLat([lng, lat])
       .addTo(map);
   }
@@ -1647,7 +1647,7 @@
       const dot = document.createElement('div');
       dot.className = 'atlas-draft-pin';
       dot.style.setProperty('--pin-color', '#111111');
-      searchPreviewMarker = new maplibregl.Marker({ element: dot, anchor: 'center' })
+      searchPreviewMarker = new maplibregl.Marker({ element: dot, anchor: 'center', opacityWhenCovered: '0' })
         .setLngLat([item.lng, item.lat])
         .addTo(map);
       flyToCoords(item.lng, item.lat, item.zoom || 12, 1450);

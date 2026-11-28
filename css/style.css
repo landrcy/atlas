@@ -524,6 +524,17 @@ button {
   z-index: 8;
 }
 
+/* Completely hide markers (and tooltips) on the back side of the spinning 3D Earth */
+.maplibregl-marker.maplibregl-marker-covered {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.maplibregl-marker.maplibregl-marker-covered * {
+  pointer-events: none !important;
+}
+
 .atlas-pin {
   position: relative;
   display: flex;
